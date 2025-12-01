@@ -1,0 +1,31 @@
+{
+  "name": "types_prefix_1vars_1000",
+  "output_dir": "experiments",
+  "scm_seed": 42,
+  "per_var_counts": {
+    "T": 1000,
+    "S": 0,
+    "F": 0,
+    "L": 0,
+    "E": 0,
+    "C": 0,
+    "D": 0
+  },
+  "n_pairs_total": null,
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "embedding_pooling": "mean",
+  "embedding_batch_size": 32,
+  "ilcm_hidden": 256,
+  "ilcm_sigma_x": 0.1,
+  "ilcm_epochs": 50,
+  "ilcm_lr": 0.0003,
+  "ilcm_batch_size": 128,
+  "ilcm_device": "cpu",
+  "dag_lambda1": 0.01,
+  "dag_max_outer": 20,
+  "dag_max_inner": 5000,
+  "dag_lr": 0.05,
+  "dag_tol_h": 1e-08,
+  "dag_device": "cpu",
+  "delta_ranges": null
+}

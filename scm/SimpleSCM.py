@@ -1,4 +1,4 @@
-from base import BaseTextSCM
+from .base import BaseTextSCM, Sample
 from typing import Optional, List, Dict
 import numpy as np
 

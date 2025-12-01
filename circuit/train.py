@@ -1,7 +1,7 @@
 import torch, torch.optim as optim
 from torch.utils.data import DataLoader
 
-def train_ilcm(model, loader, epochs=20, lr=3e-4, device="cuda"):
+def train_ilcm(model, loader, epochs=20, lr=3e-4, device="cpu"):
     model.to(device)
     opt = optim.Adam(model.parameters(), lr=lr)
     for ep in range(1, epochs+1):

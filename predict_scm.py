@@ -27,15 +27,25 @@ def train(
         torch.manual_seed(random_seed)
         np.random.seed(random_seed)
 
-    data_path = f"data/samples/pairs_{data_size}.npz"
+    data_path = f"data/samples/WideSCM/pairs_{data_size}.npz"
 
     print(f"[INFO] Loading data from: {data_path}")
-    data = np.load(data_path)
-    X, Xp, I = data["X"], data["Xp"], data["I"]
-    d_obs = X.shape[1]
-    d_vars = 2  # number of causal variables (T and S)
-    print(f"[INFO] Data shape: X={X.shape}, Xp={Xp.shape}, I={I.shape}")
+    data = np.load(data_path, allow_pickle=True)
 
+    # New keys from the generation pipeline
+    X  = data["X_emb"]
+    Xp = data["X_tilde_emb"]
+    intervention_types = data["intervention_types"]
+
+    # Map intervention labels to indices consistent with WideSCM order
+    var_order = ['T', 'S', 'F', 'L', 'E', 'C', 'D']
+    var_to_idx = {v: i for i, v in enumerate(var_order)}
+    I = np.array([var_to_idx[str(t)] for t in intervention_types], dtype=np.int64)
+
+    d_obs = X.shape[1]
+    d_vars = len(var_order)  # 7 for WideSCM
+    print(f"[INFO] Data shape: X={X.shape}, Xp={Xp.shape}, I={I.shape}")
+    
     # Prepare dataset and split
     dataset = TextPairEmbedDataset(X, Xp, I)
     N = len(dataset)
@@ -88,7 +98,7 @@ def train(
     np.save(f"learned_weight_matrix_{data_size}.npy", W)
     print(f"[INFO] Saved weighted matrix to learned_weight_matrix_{data_size}.npy")
 
-sample_sizes = np.unique(np.round(np.logspace(1, 4, num=10)).astype(int))
+sample_sizes = np.unique(np.round(np.logspace(1, 4, num=4)).astype(int))
 
 for data_size in sample_sizes:
     train(data_size=data_size)

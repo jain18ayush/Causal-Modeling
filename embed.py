@@ -8,84 +8,99 @@ import numpy as np
 from typing import Tuple, Dict, Optional, List
 from dataclasses import dataclass
 from scm import SimpleSCM, WideSCM
-
-@dataclass
-class Sample:
-    """A sample from the SCM with text and latents."""
-    text: str
-    T: np.ndarray  # topic distribution
-    S: float       # sentiment value
     
-
-
 def generate_unique_pairs(
-    scm: SimpleSCM | WideSCM,
+    scm,
     n_samples: int,
-    p_intervene_T: float = 0.5,
-    delta_S_range: Tuple[float, float] = (-0.8, 0.8),
+    intervention_probs: Optional[Dict[str, float]] = None,
+    delta_ranges: Optional[Dict[str, Tuple[float, float]]] = None,
     max_attempts: Optional[int] = None
 ) -> List[Tuple[str, str, str, Dict]]:
     """
     Generate unique (X, X') pairs with interventions (no duplicates).
+    Works with any BaseTextSCM subclass.
     
     Args:
-        scm: TextSCM instance
+        scm: Any TextSCM instance (original or wide)
         n_samples: Number of unique pairs to generate
-        p_intervene_T: Probability of do(T) intervention (vs do(S))
-        delta_S_range: Range for sentiment shifts in do(S)
+        intervention_probs: Dict mapping var names to intervention probabilities
+        delta_ranges: Dict mapping var names to (min, max) shift ranges
         max_attempts: Maximum samples to try (default: 5 * n_samples)
         
     Returns:
         List of tuples: (X, X_tilde, intervention_type, metadata)
-        where intervention_type in {'T', 'S'}
-        and metadata contains latent values for analysis
     """
     if max_attempts is None:
         max_attempts = n_samples * 5
     
+    # Default intervention probabilities
+    if intervention_probs is None:
+        if isinstance(scm, WideSCM):
+            intervention_probs = {
+                'T': 0.3, 'S': 0.15, 'F': 0.15, 'L': 0.1,
+                'E': 0.1, 'C': 0.1, 'D': 0.1
+            }
+        else:
+            # Assume simple SCM with T and S
+            intervention_probs = {'T': 0.5, 'S': 0.5}
+    
+    # Default delta ranges
+    if delta_ranges is None:
+        delta_ranges = {
+            'S': (-0.8, 0.8), 'F': (-0.8, 0.8), 'L': (-0.5, 0.5),
+            'E': (-0.5, 0.5), 'C': (-0.5, 0.5), 'D': (-0.5, 0.5)
+        }
+    
+    # Normalize probabilities
+    total_prob = sum(intervention_probs.values())
+    intervention_probs = {k: v/total_prob for k, v in intervention_probs.items()}
+    
     seen_pairs = set()
     unique_pairs = []
-    attempts = 0
     
     from tqdm import tqdm
     for _ in tqdm(range(max_attempts), desc="Generating unique pairs"):
         if len(unique_pairs) >= n_samples:
             break
+        
         # Draw base sample
         base = scm.sample()
         
         # Choose intervention type
-        if np.random.rand() < p_intervene_T:
-            # do(T): change topic, let sentiment follow causally
-            target_topic = np.random.randint(0, scm.m)
-            intervened = scm.intervene_T(base, target_topic)
-            intervention_type = 'T'
+        var_name = np.random.choice(
+            list(intervention_probs.keys()),
+            p=list(intervention_probs.values())
+        )
+        
+        # Perform intervention
+        if var_name == 'T':
+            if isinstance(scm, WideSCM):
+                target_topic = np.random.randint(0, scm.m)
+                intervened = scm.intervene(base, 'T', target_topic_idx=target_topic)
+            else:
+                # Assume original SCM with intervene_T method
+                target_topic = np.random.randint(0, scm.m)
+                intervened = scm.intervene_T(base, target_topic)
         else:
-            # do(S): shift sentiment, keep topic fixed
-            delta_S = np.random.uniform(*delta_S_range)
-            intervened = scm.intervene_S(base, delta_S)
-            intervention_type = 'S'
+            # Delta intervention
+            delta = np.random.uniform(*delta_ranges[var_name])
+            intervened = scm.intervene(base, var_name, delta=delta)
         
         # Check if pair is unique
         pair_key = (base.text, intervened.text)
-        if pair_key not in seen_pairs:
+        if pair_key not in seen_pairs and base.text != intervened.text:
             seen_pairs.add(pair_key)
             
-            # Package metadata (useful for evaluation/debugging)
             metadata = {
-                'base_T': base.T,
-                'base_S': base.S,
-                'intervened_T': intervened.T,
-                'intervened_S': intervened.S,
-                'intervention_type': intervention_type
+                'base_latents': base.latents,
+                'intervened_latents': intervened.latents,
+                'intervention_type': var_name
             }
             
-            unique_pairs.append((base.text, intervened.text, intervention_type, metadata))
-        
-        attempts += 1
+            unique_pairs.append((base.text, intervened.text, var_name, metadata))
     
     if len(unique_pairs) < n_samples:
-        print(f"Warning: Only generated {len(unique_pairs)}/{n_samples} unique pairs after {attempts} attempts")
+        print(f"Warning: Only generated {len(unique_pairs)}/{n_samples} unique pairs after {max_attempts} attempts")
     
     return unique_pairs
 
@@ -277,14 +292,10 @@ if __name__ == "__main__":
     print("=" * 60)
     
     # Generate SCM data
-    scm = TextSCM(seed=42)
-    pairs = generate_unique_pairs(scm, n_samples=1000, p_intervene_T=0.5)
-    
-    print(f"\nGenerated {len(pairs)} unique pairs")
-    print("\nExample pair:")
-    print(f"  X:       {pairs[0][0]}")
-    print(f"  X_tilde: {pairs[0][1]}")
-    print(f"  Intervention: do({pairs[0][2]})")
+    scm = WideSCM(seed=42)
+    # Test a sample from the WideSCM and print its text and latents
+    sample = scm.sample()
+    pairs = generate_unique_pairs(scm, n_samples=1000)
     
     # Option 1: Use pretrained transformer (recommended)
     print("\n" + "=" * 60)
